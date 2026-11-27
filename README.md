@@ -6,85 +6,89 @@
 ![Pandas](https://img.shields.io/badge/Pandas-Data%20Wrangling-150458?style=for-the-badge&logo=pandas&logoColor=white)
 ![Telegram](https://img.shields.io/badge/Telegram-Bot%20API-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)
 
-Bu proje, küresel finans piyasalarından (Borsa, Kripto, Döviz, Emtia ve ETF'ler) günlük verileri çeken, otomatik veri kalitesi (Data Quality) testlerinden geçiren, AWS S3 üzerinde **Medallion Mimarisi'ne (Bronze, Silver, Gold)** uygun şekilde arşivleyen ve sonuçları **Telegram üzerinden raporlayan** tam otomatik bir veri hattıdır (Data Pipeline).
+A fully automated, end-to-end data pipeline that extracts daily market data across global financial instruments (equities, cryptocurrencies, FX, commodities, and ETFs), validates records through automated Data Quality checks, archives datasets on **AWS S3** following the **Medallion Architecture (Bronze, Silver, Gold)**, and delivers daily market summaries via **Telegram**.
 
-## 🏗️ Mimari Şema ve Veri Akışı
+## 🏗️ Architecture & Data Flow
 
 ```mermaid
 graph TD
     A[Yahoo Finance API] -->|Extract| B(Python ETL Script)
     
     B -->|1. Data Quality Checks| C{Validation}
-    C -->|Hata/Anomali| D[Telegram Uyarı Mesajı]
+    C -->|Error / Anomaly| D[Telegram Alert Message]
     
-    C -->|Geçerli Veri| E[(S3: Bronze Layer / JSON)]
-    C -->|Temizlenmiş Veri| F[(S3: Silver Layer / Parquet)]
+    C -->|Valid Data| E[(S3: Bronze Layer / JSON)]
+    C -->|Cleaned Data| F[(S3: Silver Layer / Parquet)]
     
     F -->|2. Transform & Aggregate| G[(S3: Gold Layer / Parquet)]
     
-    G -->|7 Günlük SMA Hesaplamaları| H[AWS Athena]
+    G -->|7-Day SMA Calculations| H[AWS Athena]
     F --> H
     
-    H -->|MSCK REPAIR TABLE| I[Glue Data Catalog Güncellemesi]
-    B -->|Günlük Piyasa Özeti| J[Telegram Botu]
+    H -->|MSCK REPAIR TABLE| I[Glue Data Catalog Update]
+    B -->|Daily Market Summary| J[Telegram Bot]
 ```
 
-## ✨ Temel Özellikler
+## ✨ Key Features
 
-* **Kapsamlı Veri Çekimi (Extract):** `yfinance` kütüphanesi kullanılarak BIST 100, S&P 500, Kripto Paralar (BTC, ETH), Emtialar (Altın, Petrol) ve Döviz kurları anlık olarak çekilir.
-* **Veri Kalitesi ve Anomali Tespiti (Data Quality):** 
-  * Eksik (Null) fiyat kontrolleri.
-  * Ani düşüş/yükseliş tespitleri (-90% ile +500% arası makul kabul edilir).
-  * Hatalı veriler Lake'e yazılmadan önce yakalanır ve Telegram üzerinden anında "Data Quality Alert" olarak bildirilir.
-* **Medallion Veri Gölü Mimarisi (AWS S3):**
-  * **Bronze (Raw):** Veriler hiçbir değişikliğe uğramadan denetim (audit) izi bırakmak için `JSON` formatında saklanır.
-  * **Silver (Cleaned):** Veri tipleri düzeltilir, sıkıştırılmış `Snappy Parquet` formatında tarih/bölüntü (partition) bazlı kaydedilir.
-  * **Gold (Analytics):** Analitik metrikler hesaplanır. Her varlık için 7 günlük Basit Hareketli Ortalama (SMA) ve bu ortalamadan sapma yüzdeleri hesaplanarak `Parquet` olarak yazılır.
-* **AWS Athena Entegrasyonu:** S3'e yazılan verilerin Athena'da anında sorgulanabilmesi için `MSCK REPAIR TABLE` komutları otomatik tetiklenerek partition'lar güncellenir.
-* **Telegram Bildirimleri:** Tüm işlemler bittiğinde piyasa durumunu içeren özet bir bülten Telegram grubuna/kanala gönderilir.
+- **Comprehensive Data Extraction:** Fetches real-time and daily market data for BIST 100, S&P 500, cryptocurrencies (BTC, ETH), commodities (Gold, Oil), and major FX pairs using `yfinance`.
+- **Data Quality & Anomaly Detection:**
+  - Checks for missing (`Null`) price values.
+  - Detects extreme price spikes or drops (values outside the `-90%` to `+500%` threshold are flagged).
+  - Intercepts corrupted records before ingestion into the data lake and triggers an instant **"Data Quality Alert"** via Telegram.
+- **Medallion Data Lake Architecture (AWS S3):**
+  - **Bronze (Raw):** Stores unmodified raw data in `JSON` format to preserve a complete audit trail.
+  - **Silver (Cleaned):** Enforces strict data types and writes cleaned datasets in compressed `Snappy Parquet` format partitioned by date.
+  - **Gold (Analytics):** Computes analytical metrics—including the 7-day Simple Moving Average (SMA) and percentage deviation from the mean for each asset—and outputs them as `Parquet` tables.
+- **AWS Athena Integration:** Automatically executes `MSCK REPAIR TABLE` commands so newly landed S3 partitions are immediately registered in the AWS Glue Data Catalog and queryable via SQL.
+- **Automated Telegram Reporting:** Sends a concise market summary bulletin to a configured Telegram chat or channel upon pipeline completion.
 
-## 🛠️ Kullanılan Teknolojiler
+## 🛠️ Tech Stack
 
-* **Dil:** Python 3.10+
-* **Kütüphaneler:** `boto3`, `yfinance`, `pandas`, `pyarrow`, `requests`
-* **Bulut (AWS):** Amazon S3, Amazon Athena, AWS Glue
-* **Bildirim:** Telegram Bot API
+- **Language:** Python 3.10+
+- **Libraries:** `boto3`, `yfinance`, `pandas`, `pyarrow`, `requests`
+- **Cloud Services (AWS):** Amazon S3, Amazon Athena, AWS Glue
+- **Notifications:** Telegram Bot API
 
-## 🚀 Kurulum ve Çalıştırma
+## 🚀 Getting Started
 
-### 1. Ön Gereksinimler
+### 1. Prerequisites
 
-Projenin çalışması için bilgisayarınızda (veya sunucunuzda) aşağıdaki ortam değişkenlerinin (Environment Variables) tanımlı olması gerekmektedir:
+Ensure the following environment variables are configured in your local or server environment before running the pipeline:
 
-* `AWS_ACCESS_KEY` : AWS IAM Kullanıcı Erişim Anahtarı
-* `AWS_SECRET_KEY` : AWS IAM Gizli Anahtarı
-* `TELEGRAM_TOKEN` : BotFather'dan alınan Telegram Bot Token'ı
-* `TELEGRAM_CHAT_ID` : Mesajın gönderileceği kişi veya grup ID'si
+- `AWS_ACCESS_KEY`: AWS IAM user access key ID
+- `AWS_SECRET_KEY`: AWS IAM user secret access key
+- `TELEGRAM_TOKEN`: Bot token obtained from Telegram's `@BotFather`
+- `TELEGRAM_CHAT_ID`: Target user or group chat ID for notifications
 
-*Not: `pipeline.py` içerisindeki `BUCKET_NAME` değişkenini kendi AWS S3 kovanızın ismiyle değiştirmeyi unutmayın.*
+*Note: Update the `BUCKET_NAME` variable inside `pipeline.py` with your own AWS S3 bucket name.*
 
-### 2. Bağımlılıkların Yüklenmesi
+### 2. Install Dependencies
 
-Projeyi klonladıktan sonra terminalde klasör dizinine gidin ve gerekli Python kütüphanelerini yükleyin:
+Clone the repository, navigate to the project directory, and install the required Python packages:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 3. Pipeline'ı Çalıştırma
+### 3. Run the Pipeline
 
-Script'i manuel olarak başlatmak için terminalden şu komutu çalıştırabilirsiniz:
+Execute the ETL script manually from your terminal:
 
 ```bash
 python pipeline.py
 ```
 
-*Tavsiye: Bu scripti her gün piyasa kapanışında otomatik çalışması için **Cron Job**, **GitHub Actions** veya **AWS EventBridge + ECS/Lambda** yapılarına bağlayarak tam otonom hale getirebilirsiniz.*
+*Tip: Schedule this script to run automatically after daily market close using **GitHub Actions**, a **Cron Job**, or **AWS EventBridge + Lambda/ECS** for hands-free operation.*
 
-## 📂 Veri Depolama Formatı (S3 Partitioning)
+## 📂 Data Storage Format (S3 Partitioning)
 
-Büyük veri (Big Data) standartlarına uygun olarak veriler S3 içerisinde yıla, aya ve güne göre klasörlenir:
-`s3://<bucket-adi>/silver/yil=2024/ay=11/gun=15/market_20241115_183000.parquet`
+Following big data storage best practices, datasets are partitioned in Amazon S3 by year, month, and day:
 
-## 📄 Lisans
-Bu proje açık kaynaklıdır ve MIT Lisansı ile lisanslanmıştır. İstenildiği gibi kullanılabilir ve geliştirilebilir.
+```text
+s3://<bucket-name>/silver/yil=2024/ay=11/gun=15/market_20241115_183000.parquet
+```
+
+## 📄 License
+
+This project is open-source and licensed under the MIT License. Feel free to use, modify, and build upon it.
